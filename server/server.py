@@ -212,6 +212,26 @@ class TruequappRequestHandler(BaseHTTPRequestHandler):
                 return
 
         # 5.1 Endpoint para Salas de Chat (Rooms) en Localhost
+        if path.startswith("/api/trueques/") and path.endswith("/confirmation"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 4:
+                prop_id = parts[2]
+                user_id = query.get("userId", [""])[0].strip()
+                proposals = read_json_file(PROPUESTAS_FILE)
+                target_prop = next((p for p in proposals if p.get("id") == prop_id), None)
+                if not target_prop:
+                    self._send_json({"success": True, "exists": False}, 200)
+                    return
+                validated = target_prop.get("confirmations_validated", {}).get(user_id, False)
+                status = target_prop.get("status", "EN_ENTREGA")
+                self._send_json({
+                    "success": True,
+                    "myCodeValidated": validated,
+                    "isTradeCompleted": status == "COMPLETADO",
+                    "tradeStatus": status
+                }, 200)
+                return
+
         if path == "/api/rooms" or path == "/api/rooms/":
             proposals = read_json_file(PROPUESTAS_FILE)
             rooms = []
@@ -476,6 +496,53 @@ class TruequappRequestHandler(BaseHTTPRequestHandler):
 
             self._send_json({"success": True, "roomId": prop_id, "room": body}, 201)
             return
+
+        # 8. Confirmación de Trueque (Doble Validación OTP de 6 dígitos)
+        if path.startswith("/api/trueques/") and path.endswith("/confirmation"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 4:
+                prop_id = parts[2]
+                user_id = body.get("userId", "").strip()
+                my_code = body.get("myCode", "").strip()
+                entered_code = body.get("enteredCode", "").strip()
+
+                proposals = read_json_file(PROPUESTAS_FILE)
+                target_prop = next((p for p in proposals if p.get("id") == prop_id), None)
+                if not target_prop:
+                    target_prop = {"id": prop_id, "status": "EN_ENTREGA", "esta_activa": True}
+                    proposals.append(target_prop)
+
+                target_prop.setdefault("confirmation_codes", {})
+                target_prop.setdefault("confirmations_validated", {})
+
+                if user_id and my_code:
+                    target_prop["confirmation_codes"][user_id] = my_code
+
+                is_valid = False
+                if entered_code:
+                    other_codes = [c for uid, c in target_prop["confirmation_codes"].items() if uid != user_id]
+                    if entered_code in other_codes:
+                        is_valid = True
+                        target_prop["confirmations_validated"][user_id] = True
+                    else:
+                        is_valid = False
+
+                validated_count = sum(1 for v in target_prop["confirmations_validated"].values() if v is True)
+                is_trade_completed = False
+                if validated_count >= 2:
+                    target_prop["status"] = "COMPLETADO"
+                    target_prop["esta_activa"] = False
+                    is_trade_completed = True
+
+                write_json_file(PROPUESTAS_FILE, proposals)
+                self._send_json({
+                    "success": True,
+                    "isValid": is_valid,
+                    "myCodeValidated": target_prop["confirmations_validated"].get(user_id, False),
+                    "isTradeCompleted": is_trade_completed,
+                    "tradeStatus": target_prop.get("status")
+                }, 200)
+                return
 
         self._send_json({"error": f"Ruta POST {path} no encontrada"}, 404)
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -81,6 +82,10 @@ class ChatViewModel @Inject constructor(
                 event.date,
                 event.time
             )
+            is ChatUiEvent.OnConfirmationCodeInputChanged -> handleConfirmationCodeInputChanged(event.code)
+            is ChatUiEvent.ValidateConfirmationCode -> handleValidateConfirmationCode()
+            is ChatUiEvent.OnReportTradeDispute -> handleReportTradeDispute()
+            is ChatUiEvent.OnRescheduleAppointment -> handleRescheduleAppointment()
             is ChatUiEvent.DismissError -> setState { copy(errorMessage = null) }
         }
     }
@@ -138,6 +143,9 @@ class ChatViewModel @Inject constructor(
                 val photosA = offeredIds.flatMap { id -> itemMap[id]?.imagesWebP.orEmpty() }
                 val photosB = itemMap[targetId]?.imagesWebP.orEmpty()
 
+                val stableCode = (kotlin.math.abs("${proposalId}:${resolvedUserId}".hashCode()) % 900000 + 100000).toString()
+                val isCompleted = dbProposal?.trueque?.estado == "COMPLETADO" || proposal?.status == TradeStatus.COMPLETADO
+
                 setState {
                     copy(
                         proposalId = proposalId,
@@ -149,11 +157,18 @@ class ChatViewModel @Inject constructor(
                         isAccessDenied = false,
                         errorMessage = null,
                         offerAPhotoUrls = photosA,
-                        offerBPhotoUrls = photosB
+                        offerBPhotoUrls = photosB,
+                        myConfirmationCode = stableCode,
+                        isTradeCompleted = isCompleted
                     )
                 }
 
                 if (chatRepository != null) {
+                    launch(dispatchers.io) {
+                        try {
+                            chatRepository.sendConfirmationCode(proposalId, resolvedUserId, stableCode)
+                        } catch (_: Exception) {}
+                    }
                     launch(dispatchers.main) {
                         chatRepository.getMessagesForProposal(proposalId, resolvedUserId).collectLatest { dbMsgs ->
                             if (dbMsgs.isNotEmpty()) {
@@ -444,6 +459,77 @@ class ChatViewModel @Inject constructor(
                 isSuccess = false
             )
         )
+    }
+
+    private fun handleConfirmationCodeInputChanged(code: String) {
+        val filtered = code.filter { it.isDigit() }.take(6)
+        setState { copy(enteredConfirmationCode = filtered, confirmationStatusMessage = null) }
+    }
+
+    private fun handleValidateConfirmationCode() {
+        val state = currentState
+        val code = state.enteredConfirmationCode.trim()
+        if (code.length != 6) {
+            setState { copy(confirmationStatusMessage = "Introduce un código válido de 6 dígitos.") }
+            return
+        }
+        setState { copy(isConfirmationLoading = true, confirmationStatusMessage = null) }
+
+        viewModelScope.launch(dispatchers.io) {
+            val result = chatRepository?.sendConfirmationCode(
+                proposalId = state.proposalId,
+                userId = state.currentUserId,
+                myCode = state.myConfirmationCode,
+                enteredCode = code
+            ) ?: run {
+                val otherCode = (kotlin.math.abs("${state.proposalId}:${state.otherUserId}".hashCode()) % 900000 + 100000).toString()
+                val isValid = code == otherCode
+                com.truequapp.feature.chat.data.ConfirmationValidationResult(
+                    isValid = isValid,
+                    isTradeCompleted = isValid,
+                    message = if (isValid) "¡Código verificado! Trueque completado exitosamente." else "El código ingresado no coincide con el de la contraparte."
+                )
+            }
+
+            withContext(dispatchers.main) {
+                if (result.isValid) {
+                    setState {
+                        copy(
+                            isConfirmationLoading = false,
+                            hasValidatedOtherCode = true,
+                            isTradeCompleted = result.isTradeCompleted,
+                            confirmationStatusMessage = result.message
+                        )
+                    }
+                    sendEffect(ChatUiEffect.ShowToast(result.message))
+                    if (result.isTradeCompleted) {
+                        sendEffect(
+                            ChatUiEffect.ShowAppointmentPopup(
+                                title = "¡Trueque Completado con Éxito! 🎉",
+                                message = "Ambas partes han validado los códigos de entrega presencial. La transacción ha concluido satisfactoriamente.",
+                                isSuccess = true
+                            )
+                        )
+                    }
+                } else {
+                    setState {
+                        copy(
+                            isConfirmationLoading = false,
+                            confirmationStatusMessage = result.message
+                        )
+                    }
+                    sendEffect(ChatUiEffect.ShowToast(result.message))
+                }
+            }
+        }
+    }
+
+    private fun handleReportTradeDispute() {
+        sendEffect(ChatUiEffect.NavigateToDispute(currentState.proposalId))
+    }
+
+    private fun handleRescheduleAppointment() {
+        sendEffect(ChatUiEffect.NavigateToReschedule)
     }
 
     override fun onCleared() {

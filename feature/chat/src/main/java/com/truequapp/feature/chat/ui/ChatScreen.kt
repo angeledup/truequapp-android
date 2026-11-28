@@ -78,13 +78,18 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.truequapp.feature.chat.mvi.AppointmentCardData
 import com.truequapp.feature.chat.mvi.AppointmentMessageHelper
+import com.truequapp.feature.chat.mvi.ConfirmationStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +100,7 @@ fun ChatScreen(
     onEvent: (ChatUiEvent) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToSafeZone: () -> Unit = {},
+    onNavigateToDispute: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -119,6 +125,8 @@ fun ChatScreen(
                         listState.animateScrollToItem(state.messages.size - 1)
                     }
                 }
+                is ChatUiEffect.NavigateToDispute -> onNavigateToDispute(effect.proposalId)
+                is ChatUiEffect.NavigateToReschedule -> onNavigateToSafeZone()
             }
         }
     }
@@ -296,6 +304,16 @@ fun ChatScreen(
                             }
                         }
                     }
+                }
+
+                // Submenú "Confirmación" (se activa 2 horas antes de la cita y permanece hasta 24 horas después)
+                if (state.confirmationStatus != ConfirmationStatus.HIDDEN) {
+                    TradeConfirmationSubmenu(
+                        state = state,
+                        onEvent = onEvent,
+                        onNavigateToDispute = { onNavigateToDispute(state.proposalId) },
+                        onNavigateToReschedule = onNavigateToSafeZone
+                    )
                 }
 
                 // Lista de Mensajes
@@ -909,6 +927,258 @@ private fun TradeOfferCompactHeader(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TradeConfirmationSubmenu(
+    state: ChatUiState,
+    onEvent: (ChatUiEvent) -> Unit,
+    onNavigateToDispute: () -> Unit,
+    onNavigateToReschedule: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when (state.confirmationStatus) {
+                ConfirmationStatus.ACTIVE -> MaterialTheme.colorScheme.surfaceVariant
+                ConfirmationStatus.EXPIRED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                ConfirmationStatus.COMPLETED -> TruequappTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            // Cabecera del submenú
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = when (state.confirmationStatus) {
+                        ConfirmationStatus.ACTIVE -> Icons.Default.CheckCircle
+                        ConfirmationStatus.EXPIRED -> Icons.Default.Warning
+                        ConfirmationStatus.COMPLETED -> Icons.Default.DoneAll
+                        else -> Icons.Default.Info
+                    },
+                    contentDescription = null,
+                    tint = when (state.confirmationStatus) {
+                        ConfirmationStatus.EXPIRED -> MaterialTheme.colorScheme.error
+                        ConfirmationStatus.COMPLETED -> TruequappTheme.colorScheme.primary
+                        else -> TruequappTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Confirmación",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = when (state.confirmationStatus) {
+                        ConfirmationStatus.ACTIVE -> TruequappTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        ConfirmationStatus.EXPIRED -> MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
+                        ConfirmationStatus.COMPLETED -> TruequappTheme.colorScheme.primary.copy(alpha = 0.2f)
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                ) {
+                    Text(
+                        text = when (state.confirmationStatus) {
+                            ConfirmationStatus.ACTIVE -> "Ventana activa (24h)"
+                            ConfirmationStatus.EXPIRED -> "Plazo expirado"
+                            ConfirmationStatus.COMPLETED -> "Completado"
+                            else -> ""
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = when (state.confirmationStatus) {
+                            ConfirmationStatus.EXPIRED -> MaterialTheme.colorScheme.error
+                            ConfirmationStatus.COMPLETED -> TruequappTheme.colorScheme.primary
+                            else -> TruequappTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when (state.confirmationStatus) {
+                ConfirmationStatus.ACTIVE -> {
+                    // PARTE SUPERIOR: Código propio de 6 dígitos
+                    Text(
+                        text = "Tu código de confirmación (muéstralo a la contraparte):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val code = state.myConfirmationCode.ifBlank { "123456" }
+                        code.forEach { digit ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 1.dp,
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(width = 38.dp, height = 46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = digit.toString(),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = TruequappTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // EN EL CENTRO: Bloque para ingresar el código de la contraparte
+                    Text(
+                        text = "Código de la contraparte:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = state.enteredConfirmationCode,
+                        onValueChange = { onEvent(ChatUiEvent.OnConfirmationCodeInputChanged(it)) },
+                        placeholder = { Text("Ingresa los 6 dígitos") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 4.sp
+                        ),
+                        enabled = !state.hasValidatedOtherCode && !state.isConfirmationLoading
+                    )
+
+                    if (state.confirmationStatusMessage != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = state.confirmationStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.hasValidatedOtherCode) TruequappTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // PARTE INFERIOR: Botón "Validar"
+                    if (state.hasValidatedOtherCode) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = TruequappTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = TruequappTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Has validado el código de la contraparte. Esperando que confirmen tu código.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = TruequappTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = { onEvent(ChatUiEvent.ValidateConfirmationCode) },
+                            enabled = state.enteredConfirmationCode.length == 6 && !state.isConfirmationLoading,
+                            colors = ButtonDefaults.buttonColors(containerColor = TruequappTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (state.isConfirmationLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Validando...")
+                            } else {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Validar", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                ConfirmationStatus.EXPIRED -> {
+                    Text(
+                        text = "El lapso de 24 horas después de la cita acordada ha transcurrido sin una confirmación válida.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onNavigateToDispute,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Reportar", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = onNavigateToReschedule,
+                            colors = ButtonDefaults.buttonColors(containerColor = TruequappTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Re-Citar", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                ConfirmationStatus.COMPLETED -> {
+                    Text(
+                        text = "🎉 ¡El intercambio presencial ha sido validado exitosamente por ambas partes!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TruequappTheme.colorScheme.primary
+                    )
+                }
+                ConfirmationStatus.HIDDEN -> {}
             }
         }
     }

@@ -409,6 +409,85 @@ class ChatRepository @Inject constructor(
     suspend fun updateMessageContent(messageId: String, newContent: String) = updateMessageContent("", messageId, newContent)
 
     /**
+     * Valida y sincroniza los códigos de confirmación presencial de trueque en la nube.
+     */
+    suspend fun sendConfirmationCode(
+        proposalId: String,
+        userId: String,
+        myCode: String,
+        enteredCode: String = ""
+    ): ConfirmationValidationResult = withContext(Dispatchers.IO) {
+        if (proposalId.isBlank()) {
+            return@withContext ConfirmationValidationResult(
+                isValid = false,
+                isTradeCompleted = false,
+                message = "ID de propuesta no válido"
+            )
+        }
+
+        val cloudUrl = "https://truequapp-pi.vercel.app/api/trueques/$proposalId/confirmation"
+        try {
+            val conn = java.net.URL(cloudUrl).openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 4000
+            conn.readTimeout = 4000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+
+            val json = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("myCode", myCode)
+                if (enteredCode.isNotBlank()) {
+                    put("enteredCode", enteredCode)
+                }
+            }
+
+            conn.outputStream.use { os ->
+                os.write(json.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val respCode = conn.responseCode
+            if (respCode in 200..299) {
+                val responseStr = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val respJson = org.json.JSONObject(responseStr)
+                val isValid = respJson.optBoolean("isValid", false)
+                val isTradeCompleted = respJson.optBoolean("isTradeCompleted", false)
+
+                if (isTradeCompleted) {
+                    try {
+                        truequeDao.updateEstado(proposalId, "COMPLETADO", false)
+                    } catch (_: Exception) {}
+                }
+
+                ConfirmationValidationResult(
+                    isValid = isValid,
+                    isTradeCompleted = isTradeCompleted,
+                    message = if (isValid) {
+                        if (isTradeCompleted) "¡Ambas partes han confirmado! Trueque completado exitosamente."
+                        else "¡Código verificado! Esperando que la contraparte valide tu código."
+                    } else {
+                        "El código ingresado no coincide con el de la contraparte."
+                    }
+                )
+            } else {
+                conn.disconnect()
+                ConfirmationValidationResult(
+                    isValid = false,
+                    isTradeCompleted = false,
+                    message = "Error en el servidor al validar código ($respCode)"
+                )
+            }
+        } catch (e: Exception) {
+            ConfirmationValidationResult(
+                isValid = false,
+                isTradeCompleted = false,
+                message = "Sin conexión con el servidor para validar código: ${e.message}"
+            )
+        }
+    }
+
+    /**
      * Consulta todas las conversaciones de trueques en las que participa el usuario para el menú principal de Chats.
      */
     fun getConversations(currentUserEmail: String): Flow<List<ChatConversationSummary>> {
@@ -455,4 +534,10 @@ class ChatRepository @Inject constructor(
         }
     }
 }
+
+data class ConfirmationValidationResult(
+    val isValid: Boolean,
+    val isTradeCompleted: Boolean,
+    val message: String
+)
 
