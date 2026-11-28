@@ -44,6 +44,12 @@ interface ChatMessageDao {
     fun countUnreadMessages(truequeId: String, userEmail: String): Flow<Int>
 
     /**
+     * Obtiene un mensaje específico por su ID.
+     */
+    @Query("SELECT * FROM chat_mensajes WHERE id = :messageId LIMIT 1")
+    suspend fun getMessageById(messageId: String): ChatMessageEntity?
+
+    /**
      * Elimina un mensaje específico por su ID.
      */
     @Query("DELETE FROM chat_mensajes WHERE id = :messageId")

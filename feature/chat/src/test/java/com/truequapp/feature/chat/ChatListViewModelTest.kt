@@ -60,6 +60,10 @@ class FakeChatMessageDaoForTest : ChatMessageDao {
         return flowOf(messages.count { it.truequeId == truequeId && it.receptorCorreo == userEmail && !it.estaLeido })
     }
 
+    override suspend fun getMessageById(messageId: String): ChatMessageEntity? {
+        return messages.find { it.id == messageId }
+    }
+
     override suspend fun deleteMessage(messageId: String) {
         messages.removeAll { it.id == messageId }
     }

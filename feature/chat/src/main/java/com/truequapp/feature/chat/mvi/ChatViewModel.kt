@@ -359,7 +359,8 @@ class ChatViewModel @Inject constructor(
                 proposalId = propId,
                 senderEmail = state.currentUserId,
                 receiverEmail = state.otherUserId,
-                content = content
+                content = content,
+                customMessageId = message.id
             )
         }
 
@@ -414,12 +415,19 @@ class ChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch(dispatchers.io) {
-            chatRepository?.updateMessageContent(messageId, updatedContent)
+            chatRepository?.updateMessageContent(
+                proposalId = state.proposalId,
+                messageId = messageId,
+                newContent = updatedContent,
+                senderEmail = state.currentUserId,
+                receiverEmail = state.otherUserId
+            )
             chatRepository?.sendMessage(
                 proposalId = state.proposalId,
                 senderEmail = state.currentUserId,
                 receiverEmail = state.otherUserId,
-                content = announcementText
+                content = announcementText,
+                customMessageId = noticeMessage.id
             )
             // 2. Cambiar el estado del trueque a EN_ENTREGA (visible fuera del chat)
             chatRepository?.updateTradeStatus(state.proposalId, "EN_ENTREGA")
@@ -462,12 +470,13 @@ class ChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch(dispatchers.io) {
-            chatRepository?.deleteMessage(messageId)
+            chatRepository?.deleteMessage(state.proposalId, messageId)
             chatRepository?.sendMessage(
                 proposalId = state.proposalId,
                 senderEmail = state.currentUserId,
                 receiverEmail = state.otherUserId,
-                content = announcementText
+                content = announcementText,
+                customMessageId = noticeMessage.id
             )
         }
 

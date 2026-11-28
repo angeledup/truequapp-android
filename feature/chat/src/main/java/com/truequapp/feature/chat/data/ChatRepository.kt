@@ -57,9 +57,10 @@ class ChatRepository @Inject constructor(
         proposalId: String,
         senderEmail: String,
         receiverEmail: String,
-        content: String
+        content: String,
+        customMessageId: String? = null
     ): ChatMessageItem {
-        val messageId = "msg_${UUID.randomUUID()}"
+        val messageId = customMessageId ?: "msg_${UUID.randomUUID()}"
         val timestamp = System.currentTimeMillis()
 
         val entity = ChatMessageEntity(
@@ -189,13 +190,26 @@ class ChatRepository @Inject constructor(
                     val receptor = obj.optString("receptorCorreo", "")
                     val contenido = obj.optString("contenido", obj.optString("content", ""))
                     val fecha = obj.optLong("fechaEnvioMs", obj.optLong("timestampEpochMs", System.currentTimeMillis()))
+
+                    // Si la cita fue rechazada, eliminarla de SQLite y no agregarla
+                    if (contenido.contains("\"status\":\"RECHAZADA\"")) {
+                        chatMessageDao.deleteMessage(msgId)
+                        continue
+                    }
+
+                    // Protección contra sobrescritura: Si localmente ya fue aceptada, no degradar a PENDIENTE
+                    val localMsg = chatMessageDao.getMessageById(msgId)
+                    if (localMsg != null && localMsg.contenido.contains("\"status\":\"ACEPTADA\"") && contenido.contains("\"status\":\"PENDIENTE\"")) {
+                        continue
+                    }
+
                     entities.add(
                         ChatMessageEntity(
                             id = msgId,
                             truequeId = proposalId,
                             emisorCorreo = emisor,
                             receptorCorreo = receptor,
-                            contenido = contenido,
+                            contenido = if (localMsg != null && localMsg.contenido.contains("\"status\":\"ACEPTADA\"")) localMsg.contenido else contenido,
                             fechaEnvioMs = fecha,
                             estaEntregado = true,
                             estaLeido = false
@@ -314,13 +328,85 @@ class ChatRepository @Inject constructor(
         } catch (_: Exception) {}
     }
 
-    suspend fun deleteMessage(messageId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteMessage(proposalId: String, messageId: String) = withContext(Dispatchers.IO) {
         chatMessageDao.deleteMessage(messageId)
+
+        if (proposalId.isNotBlank()) {
+            val cloudUrl = "https://truequapp-pi.vercel.app/api/trueques/$proposalId/chat"
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                try {
+                    val conn = java.net.URL(cloudUrl).openConnection() as java.net.HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 3000
+                    conn.readTimeout = 4000
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.doOutput = true
+                    val json = org.json.JSONObject().apply {
+                        put("id", messageId)
+                        put("proposalId", proposalId)
+                        put("contenido", "[CITA_PROPUESTA]{\"status\":\"RECHAZADA\"}")
+                        put("content", "[CITA_PROPUESTA]{\"status\":\"RECHAZADA\"}")
+                        put("fechaEnvioMs", System.currentTimeMillis())
+                        put("timestampEpochMs", System.currentTimeMillis())
+                    }
+                    conn.outputStream.use { os ->
+                        os.write(json.toString().toByteArray(Charsets.UTF_8))
+                    }
+                    conn.responseCode
+                    conn.disconnect()
+                } catch (_: Exception) {}
+            }
+        }
     }
 
-    suspend fun updateMessageContent(messageId: String, newContent: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteMessage(messageId: String) = deleteMessage("", messageId)
+
+    suspend fun updateMessageContent(
+        proposalId: String,
+        messageId: String,
+        newContent: String,
+        senderEmail: String = "",
+        receiverEmail: String = ""
+    ) = withContext(Dispatchers.IO) {
         chatMessageDao.updateMessageContent(messageId, newContent)
+
+        if (proposalId.isNotBlank()) {
+            val cloudUrl = "https://truequapp-pi.vercel.app/api/trueques/$proposalId/chat"
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                try {
+                    val conn = java.net.URL(cloudUrl).openConnection() as java.net.HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 3000
+                    conn.readTimeout = 4000
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.doOutput = true
+                    val json = org.json.JSONObject().apply {
+                        put("id", messageId)
+                        put("proposalId", proposalId)
+                        if (senderEmail.isNotBlank()) {
+                            put("emisorCorreo", senderEmail)
+                            put("senderId", senderEmail)
+                            put("senderName", senderEmail.substringBefore("@"))
+                        }
+                        if (receiverEmail.isNotBlank()) {
+                            put("receptorCorreo", receiverEmail)
+                        }
+                        put("contenido", newContent)
+                        put("content", newContent)
+                        put("fechaEnvioMs", System.currentTimeMillis())
+                        put("timestampEpochMs", System.currentTimeMillis())
+                    }
+                    conn.outputStream.use { os ->
+                        os.write(json.toString().toByteArray(Charsets.UTF_8))
+                    }
+                    conn.responseCode
+                    conn.disconnect()
+                } catch (_: Exception) {}
+            }
+        }
     }
+
+    suspend fun updateMessageContent(messageId: String, newContent: String) = updateMessageContent("", messageId, newContent)
 
     /**
      * Consulta todas las conversaciones de trueques en las que participa el usuario para el menú principal de Chats.
