@@ -307,12 +307,14 @@ fun ChatScreen(
                     items(state.messages, key = { it.id }) { message ->
                         val appointmentData = AppointmentMessageHelper.parse(message.content)
                         if (appointmentData != null) {
-                            AppointmentCardView(
-                                message = message,
-                                appointmentData = appointmentData,
-                                otherUserName = state.otherUserName,
-                                onEvent = onEvent
-                            )
+                            if (!appointmentData.isRejected) {
+                                AppointmentCardView(
+                                    message = message,
+                                    appointmentData = appointmentData,
+                                    otherUserName = state.otherUserName,
+                                    onEvent = onEvent
+                                )
+                            }
                         } else {
                             ChatMessageBubble(message = message)
                         }
