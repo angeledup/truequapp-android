@@ -311,7 +311,7 @@ class ChatRepository @Inject constructor(
             val cloudUrl = "https://truequapp-pi.vercel.app/api/trueques/$proposalId/status"
             val url = java.net.URL(cloudUrl)
             val conn = url.openConnection() as java.net.HttpURLConnection
-            conn.requestMethod = "POST"
+            conn.requestMethod = "PUT"
             conn.connectTimeout = 3000
             conn.readTimeout = 4000
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
