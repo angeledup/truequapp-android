@@ -22,3 +22,4 @@ captures
 *.aab
 
 .kotlin/
+.vscode/
