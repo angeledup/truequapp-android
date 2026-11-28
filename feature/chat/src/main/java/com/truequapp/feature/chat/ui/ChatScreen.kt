@@ -100,6 +100,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showRn03InfoDialog by remember { mutableStateOf(false) }
+    var appointmentPopupData by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
 
     LaunchedEffect(proposalId) {
         onEvent(ChatUiEvent.InitChat(proposalId, state.currentUserId))
@@ -110,6 +111,9 @@ fun ChatScreen(
             when (effect) {
                 is ChatUiEffect.NavigateBack -> onNavigateBack()
                 is ChatUiEffect.ShowToast -> snackbarHostState.showSnackbar(effect.message)
+                is ChatUiEffect.ShowAppointmentPopup -> {
+                    appointmentPopupData = Triple(effect.title, effect.message, effect.isSuccess)
+                }
                 is ChatUiEffect.ScrollToBottom -> {
                     if (state.messages.isNotEmpty()) {
                         listState.animateScrollToItem(state.messages.size - 1)
@@ -407,6 +411,37 @@ fun ChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showRn03InfoDialog = false }) {
+                    Text("Entendido", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    appointmentPopupData?.let { (title, message, isSuccess) ->
+        AlertDialog(
+            onDismissRequest = { appointmentPopupData = null },
+            icon = {
+                Icon(
+                    imageVector = if (isSuccess) Icons.Default.CheckCircle else Icons.Default.Close,
+                    contentDescription = null,
+                    tint = if (isSuccess) TruequappTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { appointmentPopupData = null }) {
                     Text("Entendido", fontWeight = FontWeight.Bold)
                 }
             }

@@ -397,23 +397,6 @@ class ChatViewModel @Inject constructor(
             )
         }
 
-        val announcementText = "✅ Cita aceptada en $zoneName el $resolvedDate a las $time."
-        val noticeMessage = ChatMessageItem(
-            id = "msg_${System.currentTimeMillis()}",
-            proposalId = state.proposalId,
-            senderId = state.currentUserId,
-            senderName = "Yo",
-            content = announcementText,
-            timestampEpochMs = System.currentTimeMillis(),
-            isDelivered = true,
-            isRead = false,
-            isFromMe = true
-        )
-
-        setState {
-            copy(messages = messages + noticeMessage)
-        }
-
         viewModelScope.launch(dispatchers.io) {
             chatRepository?.updateMessageContent(
                 proposalId = state.proposalId,
@@ -422,20 +405,18 @@ class ChatViewModel @Inject constructor(
                 senderEmail = state.currentUserId,
                 receiverEmail = state.otherUserId
             )
-            chatRepository?.sendMessage(
-                proposalId = state.proposalId,
-                senderEmail = state.currentUserId,
-                receiverEmail = state.otherUserId,
-                content = announcementText,
-                customMessageId = noticeMessage.id
-            )
             // 2. Cambiar el estado del trueque a EN_ENTREGA (visible fuera del chat)
             chatRepository?.updateTradeStatus(state.proposalId, "EN_ENTREGA")
         }
 
-        socketManager.emitEvent("send_message", announcementText)
-        sendEffect(ChatUiEffect.ScrollToBottom)
-        sendEffect(ChatUiEffect.ShowToast("¡Cita confirmada! Estado actualizado a EN ENTREGA."))
+        // Notificación estilo Pop-up (no como mensaje de texto en el chat)
+        sendEffect(
+            ChatUiEffect.ShowAppointmentPopup(
+                title = "¡Cita Confirmada!",
+                message = "Has aceptado la cita presencial en:\n\n📍 $zoneName\n📅 $resolvedDate\n⏰ $time\n\nEl estado del trueque se ha actualizado a EN ENTREGA.",
+                isSuccess = true
+            )
+        )
     }
 
     private fun handleRejectAppointment(
@@ -451,38 +432,18 @@ class ChatViewModel @Inject constructor(
             copy(messages = messages.filter { it.id != messageId })
         }
 
-        // 2. Dar aviso de rechazo en el chat
-        val announcementText = "❌ La propuesta de cita en $zoneName para el $date a las $time fue rechazada."
-        val noticeMessage = ChatMessageItem(
-            id = "msg_${System.currentTimeMillis()}",
-            proposalId = state.proposalId,
-            senderId = state.currentUserId,
-            senderName = "Yo",
-            content = announcementText,
-            timestampEpochMs = System.currentTimeMillis(),
-            isDelivered = true,
-            isRead = false,
-            isFromMe = true
-        )
-
-        setState {
-            copy(messages = messages + noticeMessage)
-        }
-
         viewModelScope.launch(dispatchers.io) {
             chatRepository?.deleteMessage(state.proposalId, messageId)
-            chatRepository?.sendMessage(
-                proposalId = state.proposalId,
-                senderEmail = state.currentUserId,
-                receiverEmail = state.otherUserId,
-                content = announcementText,
-                customMessageId = noticeMessage.id
-            )
         }
 
-        socketManager.emitEvent("send_message", announcementText)
-        sendEffect(ChatUiEffect.ScrollToBottom)
-        sendEffect(ChatUiEffect.ShowToast("Propuesta de cita rechazada."))
+        // Notificación estilo Pop-up (no como mensaje de texto en el chat)
+        sendEffect(
+            ChatUiEffect.ShowAppointmentPopup(
+                title = "Propuesta de Cita Rechazada",
+                message = "Has rechazado la propuesta de cita en $zoneName para el $date a las $time.",
+                isSuccess = false
+            )
+        )
     }
 
     override fun onCleared() {

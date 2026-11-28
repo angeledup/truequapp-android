@@ -131,6 +131,11 @@ sealed interface ChatUiEvent : UiEvent {
 sealed interface ChatUiEffect : UiEffect {
     data object NavigateBack : ChatUiEffect
     data class ShowToast(val message: String) : ChatUiEffect
+    data class ShowAppointmentPopup(
+        val title: String,
+        val message: String,
+        val isSuccess: Boolean
+    ) : ChatUiEffect
     data object ScrollToBottom : ChatUiEffect
 }
 

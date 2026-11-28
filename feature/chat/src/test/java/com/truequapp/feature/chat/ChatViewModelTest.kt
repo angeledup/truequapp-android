@@ -302,6 +302,7 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
+        // Verifica que la tarjeta se actualizó a aceptada y NO se agregó mensaje de texto al chat (la notificación es pop-up)
         val appointmentMsg = state.messages.find { it.id == "msg_appointment_01" }
         assertNotNull(appointmentMsg)
         val parsed = com.truequapp.feature.chat.mvi.AppointmentMessageHelper.parse(appointmentMsg!!.content)
@@ -309,13 +310,12 @@ class ChatViewModelTest {
         assertTrue(parsed!!.isAccepted)
         assertEquals("Viernes, 27 de Noviembre", parsed.date)
 
-        // Verifica que se agregó el mensaje de aviso en el chat
-        val lastMsg = state.messages.last()
-        assertTrue(lastMsg.content.contains("✅ Cita aceptada en Punto Seguro CETIS 79 el Viernes, 27 de Noviembre a las 04:00 PM"))
+        val noticeMsg = state.messages.find { it.content.contains("✅ Cita aceptada") }
+        assertEquals(null, noticeMsg)
     }
 
     @Test
-    @DisplayName("CU019/CU018: Rechazar cita elimina tarjeta y agrega aviso de rechazo en el chat")
+    @DisplayName("CU019/CU018: Rechazar cita elimina tarjeta y emite notificación pop-up sin mensaje de texto en chat")
     fun rejectAppointment_removesCardAndAddsNotice() = runTest(testDispatcher) {
         advanceUntilIdle()
 
@@ -361,9 +361,9 @@ class ChatViewModelTest {
         // La tarjeta debe ser eliminada
         assertEquals(null, appointmentMsg)
 
-        // Verifica que se agregó el mensaje de aviso de rechazo en el chat
-        val lastMsg = state.messages.last()
-        assertTrue(lastMsg.content.contains("❌ La propuesta de cita en Punto Seguro CETIS 79 para el Viernes, 27 de Noviembre a las 04:00 PM fue rechazada"))
+        // Verifica que NO se agregó mensaje de texto al chat (la notificación es pop-up)
+        val noticeMsg = state.messages.find { it.content.contains("❌ La propuesta de cita") }
+        assertEquals(null, noticeMsg)
     }
 }
 
