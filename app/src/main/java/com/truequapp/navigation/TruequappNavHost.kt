@@ -364,6 +364,9 @@ fun TruequappNavHost(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToSafeZone = {
                         navController.navigate(Screen.SafeZones.createRoute(proposalId))
+                    },
+                    onNavigateToDispute = { pid ->
+                        navController.navigate(Screen.Dispute.createRoute(pid))
                     }
                 )
             }

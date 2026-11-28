@@ -365,5 +365,61 @@ class ChatViewModelTest {
         val noticeMsg = state.messages.find { it.content.contains("❌ La propuesta de cita") }
         assertEquals(null, noticeMsg)
     }
+
+    @Test
+    @DisplayName("Doble Validación: Ingreso de código filtra dígitos y restringe a 6 caracteres")
+    fun onConfirmationCodeInputChanged_filtersDigitsAndLimitsToSix() = runTest(testDispatcher) {
+        viewModel.onEvent(ChatUiEvent.OnConfirmationCodeInputChanged("123abc45678"))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("123456", state.enteredConfirmationCode)
+    }
+
+    @Test
+    @DisplayName("Doble Validación: Validar código coincidente de contraparte completa el trueque")
+    fun validateConfirmationCode_withMatchingCounterpartCode_completesTrade() = runTest(testDispatcher) {
+        viewModel.onEvent(ChatUiEvent.InitChat(proposalId = "prop_active_01", currentUserId = "usr_current"))
+        advanceUntilIdle()
+
+        val otherUserId = viewModel.uiState.value.otherUserId
+        // El código esperado de la contraparte en test fallback
+        val counterpartCode = (kotlin.math.abs("prop_active_01:$otherUserId".hashCode()) % 900000 + 100000).toString()
+
+        viewModel.onEvent(ChatUiEvent.OnConfirmationCodeInputChanged(counterpartCode))
+        advanceUntilIdle()
+
+        viewModel.onEvent(ChatUiEvent.ValidateConfirmationCode)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.hasValidatedOtherCode)
+        assertTrue(state.isTradeCompleted)
+    }
+
+    @Test
+    @DisplayName("Doble Validación: Timing de ventana activa (2h antes) y expiración (>24h después)")
+    fun confirmationStatus_timingLogicCalculations() {
+        val now = System.currentTimeMillis()
+        val futureAppointment = com.truequapp.feature.chat.mvi.AppointmentCardData(
+            zoneId = "sz_1",
+            zoneName = "CETIS 79",
+            zoneAddress = "Av. Universidad",
+            date = "Hoy",
+            time = "04:00 PM",
+            status = "ACEPTADA",
+            appointmentTimestampMs = now + (5 * 60 * 60 * 1000L) // en 5 horas
+        )
+        // A más de 2 horas antes: HIDDEN
+        assertEquals(com.truequapp.feature.chat.mvi.ConfirmationStatus.HIDDEN, futureAppointment.getConfirmationStatus(currentTimeMs = now))
+
+        // A 1 hora antes: ACTIVE
+        val nearAppointment = futureAppointment.copy(appointmentTimestampMs = now + (1 * 60 * 60 * 1000L))
+        assertEquals(com.truequapp.feature.chat.mvi.ConfirmationStatus.ACTIVE, nearAppointment.getConfirmationStatus(currentTimeMs = now))
+
+        // A 25 horas después: EXPIRED
+        val expiredAppointment = futureAppointment.copy(appointmentTimestampMs = now - (25 * 60 * 60 * 1000L))
+        assertEquals(com.truequapp.feature.chat.mvi.ConfirmationStatus.EXPIRED, expiredAppointment.getConfirmationStatus(currentTimeMs = now))
+    }
 }
 
