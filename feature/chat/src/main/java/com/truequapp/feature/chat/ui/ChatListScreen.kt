@@ -310,11 +310,17 @@ private fun ChatConversationCard(
 @Composable
 private fun TradeStatusBadge(status: String, isActive: Boolean) {
     val (bgColor, textColor, label) = when (status) {
-        "RESERVADO" -> Triple(TruequappTheme.colorScheme.primaryContainer, TruequappTheme.colorScheme.primary, "RESERVADO")
-        "PENDIENTE" -> Triple(Color(0xFFFFF3CD), Color(0xFF856404), "PENDIENTE")
-        "CONTRAOFERTADA" -> Triple(Color(0xFFE2E3E5), Color(0xFF383D41), "CONTRAOFERTA")
         "EN_ENTREGA" -> Triple(Color(0xFFD4EDDA), Color(0xFF155724), "EN ENTREGA")
+        "RESERVADO" -> Triple(Color(0xFFE3F2FD), Color(0xFF0D47A1), "RESERVADO")
+        "PENDIENTE" -> Triple(Color(0xFFFFF3CD), Color(0xFF856404), "PENDIENTE")
+        "CONTRAOFERTADA" -> Triple(Color(0xFFEDE7F6), Color(0xFF4527A0), "CONTRAOFERTA")
         "COMPLETADO" -> Triple(Color(0xFFD1E7DD), Color(0xFF0F5132), "COMPLETADO")
+        "CANCELADO" -> Triple(Color(0xFFF8D7DA), Color(0xFF721C24), "CANCELADO")
+        "RECHAZADO" -> Triple(Color(0xFFFFEBEE), Color(0xFFC62828), "RECHAZADO")
+        "EXPIRADO" -> Triple(Color(0xFFECEFF1), Color(0xFF455A64), "EXPIRADO")
+        "EN_DISPUTA" -> Triple(Color(0xFFFFE0B2), Color(0xFFE65100), "EN DISPUTA")
+        "CONFLICTO_NO_DISPONIBLE" -> Triple(Color(0xFFFFCDD2), Color(0xFFB71C1C), "NO DISPONIBLE")
+        "ENVIANDO" -> Triple(Color(0xFFE0F7FA), Color(0xFF006064), "ENVIANDO")
         else -> Triple(Color(0xFFF8D7DA), Color(0xFF721C24), status)
     }
 

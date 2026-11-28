@@ -24,7 +24,9 @@ sealed class Screen(val route: String, val title: String) {
     }
     data object ChatList : Screen("chat_list", "Chats")
     data object Messages : Screen("messages", "Mensajes")
-    data object SafeZones : Screen("safe_zones", "Puntos Seguros")
+    data object SafeZones : Screen("safe_zones?proposalId={proposalId}", "Puntos Seguros") {
+        fun createRoute(proposalId: String = "") = if (proposalId.isNotBlank()) "safe_zones?proposalId=$proposalId" else "safe_zones"
+    }
     data object QrExchange : Screen("qr_exchange/{tradeId}", "Confirmación QR") {
         fun createRoute(tradeId: String) = "qr_exchange/$tradeId"
     }

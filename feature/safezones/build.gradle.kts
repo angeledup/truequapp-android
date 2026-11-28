@@ -44,16 +44,9 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":feature:trade"))
 
-    // Google Maps Compose & Location (CU019 / Fase 3)
+    // Google Maps Compose (CU019 / Fase 3)
     implementation(libs.maps.compose)
     implementation(libs.play.services.maps)
-    implementation(libs.play.services.location)
-
-    // CameraX & Google ML Kit Barcode (CU020 / Fase 3)
-    implementation(libs.camera.camera2)
-    implementation(libs.camera.lifecycle)
-    implementation(libs.camera.view)
-    implementation(libs.mlkit.barcode.scanning)
 
     // Compose BOM & UI
     val composeBom = platform(libs.compose.bom)
@@ -72,15 +65,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.navigation.compose)
+    implementation(libs.androidx.activity.compose)
 
     // Hilt Dependency Injection
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    implementation(libs.hilt.navigation.compose)
-
-    // Coroutines
-    implementation(libs.kotlinx.coroutines.test)
 
     // Testing
     testImplementation(libs.junit.jupiter)

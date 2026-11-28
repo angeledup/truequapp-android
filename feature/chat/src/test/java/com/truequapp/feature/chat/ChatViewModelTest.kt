@@ -229,5 +229,141 @@ class ChatViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isOtherUserTyping)
     }
+
+    @Test
+    @DisplayName("CU019/CU018: Enviar propuesta de cita genera tarjeta interactiva en el chat")
+    fun sendAppointmentProposal_addsAppointmentCardMessage() = runTest(testDispatcher) {
+        advanceUntilIdle()
+
+        viewModel.onEvent(ChatUiEvent.InitChat(proposalId = "prop_active_01", currentUserId = "usr_current"))
+        advanceUntilIdle()
+
+        viewModel.onEvent(
+            ChatUiEvent.SendAppointmentProposal(
+                proposalId = "prop_active_01",
+                zoneId = "sz_coatza_cetis79",
+                zoneName = "Punto Seguro CETIS 79",
+                zoneAddress = "Av. Universidad Veracruzana Km 8",
+                date = "Viernes, 27 de Noviembre",
+                time = "04:00 PM"
+            )
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val lastMessage = state.messages.last()
+        assertTrue(lastMessage.content.startsWith("[CITA_PROPUESTA]"))
+        assertTrue(lastMessage.content.contains("sz_coatza_cetis79"))
+        assertTrue(lastMessage.content.contains("Viernes, 27 de Noviembre"))
+        assertTrue(lastMessage.content.contains("04:00 PM"))
+        assertTrue(lastMessage.isFromMe)
+    }
+
+    @Test
+    @DisplayName("CU019/CU018: Aceptar cita desactiva tarjeta (solo lectura), agrega aviso y actualiza estado")
+    fun acceptAppointment_marksCardAcceptedAndAddsNotice() = runTest(testDispatcher) {
+        advanceUntilIdle()
+
+        viewModel.onEvent(ChatUiEvent.InitChat(proposalId = "prop_active_01", currentUserId = "usr_current"))
+        advanceUntilIdle()
+
+        // Simular propuesta recibida de la contraparte
+        val appointmentContent = com.truequapp.feature.chat.mvi.AppointmentMessageHelper.format(
+            zoneId = "sz_coatza_cetis79",
+            zoneName = "Punto Seguro CETIS 79",
+            zoneAddress = "Av. Universidad Veracruzana Km 8",
+            date = "Viernes, 27 de Noviembre",
+            time = "04:00 PM",
+            status = "PENDIENTE"
+        )
+        viewModel.onEvent(
+            ChatUiEvent.ReceiveMessage(
+                ChatMessageItem(
+                    id = "msg_appointment_01",
+                    proposalId = "prop_active_01",
+                    senderId = "usr_beta",
+                    senderName = "GamerBeta",
+                    content = appointmentContent,
+                    isFromMe = false
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        // Aceptar cita
+        viewModel.onEvent(
+            ChatUiEvent.AcceptAppointment(
+                messageId = "msg_appointment_01",
+                zoneName = "Punto Seguro CETIS 79",
+                date = "Viernes, 27 de Noviembre",
+                time = "04:00 PM"
+            )
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val appointmentMsg = state.messages.find { it.id == "msg_appointment_01" }
+        assertNotNull(appointmentMsg)
+        val parsed = com.truequapp.feature.chat.mvi.AppointmentMessageHelper.parse(appointmentMsg!!.content)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isAccepted)
+        assertEquals("Viernes, 27 de Noviembre", parsed.date)
+
+        // Verifica que se agregó el mensaje de aviso en el chat
+        val lastMsg = state.messages.last()
+        assertTrue(lastMsg.content.contains("✅ Cita aceptada en Punto Seguro CETIS 79 el Viernes, 27 de Noviembre a las 04:00 PM"))
+    }
+
+    @Test
+    @DisplayName("CU019/CU018: Rechazar cita elimina tarjeta y agrega aviso de rechazo en el chat")
+    fun rejectAppointment_removesCardAndAddsNotice() = runTest(testDispatcher) {
+        advanceUntilIdle()
+
+        viewModel.onEvent(ChatUiEvent.InitChat(proposalId = "prop_active_01", currentUserId = "usr_current"))
+        advanceUntilIdle()
+
+        // Simular propuesta recibida de la contraparte
+        val appointmentContent = com.truequapp.feature.chat.mvi.AppointmentMessageHelper.format(
+            zoneId = "sz_coatza_cetis79",
+            zoneName = "Punto Seguro CETIS 79",
+            zoneAddress = "Av. Universidad Veracruzana Km 8",
+            date = "Viernes, 27 de Noviembre",
+            time = "04:00 PM",
+            status = "PENDIENTE"
+        )
+        viewModel.onEvent(
+            ChatUiEvent.ReceiveMessage(
+                ChatMessageItem(
+                    id = "msg_appointment_02",
+                    proposalId = "prop_active_01",
+                    senderId = "usr_beta",
+                    senderName = "GamerBeta",
+                    content = appointmentContent,
+                    isFromMe = false
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        // Rechazar cita
+        viewModel.onEvent(
+            ChatUiEvent.RejectAppointment(
+                messageId = "msg_appointment_02",
+                zoneName = "Punto Seguro CETIS 79",
+                date = "Viernes, 27 de Noviembre",
+                time = "04:00 PM"
+            )
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val appointmentMsg = state.messages.find { it.id == "msg_appointment_02" }
+        // La tarjeta debe ser eliminada
+        assertEquals(null, appointmentMsg)
+
+        // Verifica que se agregó el mensaje de aviso de rechazo en el chat
+        val lastMsg = state.messages.last()
+        assertTrue(lastMsg.content.contains("❌ La propuesta de cita en Punto Seguro CETIS 79 para el Viernes, 27 de Noviembre a las 04:00 PM fue rechazada"))
+    }
 }
 

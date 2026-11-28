@@ -38,9 +38,6 @@ dependencies {
     // DataStore Preferences
     implementation(libs.androidx.datastore.preferences)
 
-    // Coroutines
-    implementation(libs.kotlinx.coroutines.test)
-
     // Hilt DI
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
