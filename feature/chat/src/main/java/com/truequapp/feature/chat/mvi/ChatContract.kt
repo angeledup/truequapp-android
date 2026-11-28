@@ -4,6 +4,57 @@ import com.truequapp.core.common.mvi.UiEffect
 import com.truequapp.core.common.mvi.UiEvent
 import com.truequapp.core.common.mvi.UiState
 import com.truequapp.core.domain.rules.ChatAccessPermission
+import org.json.JSONObject
+
+/**
+ * Datos estructurados de una propuesta de cita en Punto Seguro enviada al chat.
+ */
+data class AppointmentCardData(
+    val zoneId: String,
+    val zoneName: String,
+    val zoneAddress: String,
+    val date: String,
+    val time: String,
+    val status: String = "PENDIENTE" // "PENDIENTE", "ACEPTADA", "RECHAZADA"
+) {
+    val isPending: Boolean get() = status == "PENDIENTE"
+    val isAccepted: Boolean get() = status == "ACEPTADA"
+    val isRejected: Boolean get() = status == "RECHAZADA"
+}
+
+object AppointmentMessageHelper {
+    private const val PREFIX = "[CITA_PROPUESTA]"
+
+    fun format(zoneId: String, zoneName: String, zoneAddress: String, date: String, time: String, status: String = "PENDIENTE"): String {
+        val json = JSONObject().apply {
+            put("zoneId", zoneId)
+            put("zoneName", zoneName)
+            put("zoneAddress", zoneAddress)
+            put("date", date)
+            put("time", time)
+            put("status", status)
+        }
+        return "$PREFIX$json"
+    }
+
+    fun parse(content: String): AppointmentCardData? {
+        if (!content.startsWith(PREFIX)) return null
+        return try {
+            val jsonStr = content.removePrefix(PREFIX)
+            val json = JSONObject(jsonStr)
+            AppointmentCardData(
+                zoneId = json.optString("zoneId"),
+                zoneName = json.optString("zoneName"),
+                zoneAddress = json.optString("zoneAddress"),
+                date = json.optString("date", "Hoy"),
+                time = json.optString("time"),
+                status = json.optString("status", "PENDIENTE")
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
 
 /**
  * Representa un mensaje individual dentro de la sala de negociación del trueque.
@@ -51,6 +102,26 @@ sealed interface ChatUiEvent : UiEvent {
     data class SendTypingStatus(val isTyping: Boolean) : ChatUiEvent
     data class ReceiveMessage(val message: ChatMessageItem) : ChatUiEvent
     data class OtherUserTypingChanged(val isTyping: Boolean) : ChatUiEvent
+    data class SendAppointmentProposal(
+        val proposalId: String,
+        val zoneId: String,
+        val zoneName: String,
+        val zoneAddress: String,
+        val date: String,
+        val time: String
+    ) : ChatUiEvent
+    data class AcceptAppointment(
+        val messageId: String,
+        val zoneName: String,
+        val date: String,
+        val time: String
+    ) : ChatUiEvent
+    data class RejectAppointment(
+        val messageId: String,
+        val zoneName: String,
+        val date: String,
+        val time: String
+    ) : ChatUiEvent
     data object DismissError : ChatUiEvent
 }
 

@@ -61,6 +61,26 @@ class ChatViewModel @Inject constructor(
             is ChatUiEvent.SendTypingStatus -> handleSendTypingStatus(event.isTyping)
             is ChatUiEvent.ReceiveMessage -> handleReceiveMessage(event.message)
             is ChatUiEvent.OtherUserTypingChanged -> setState { copy(isOtherUserTyping = event.isTyping) }
+            is ChatUiEvent.SendAppointmentProposal -> handleSendAppointmentProposal(
+                event.proposalId,
+                event.zoneId,
+                event.zoneName,
+                event.zoneAddress,
+                event.date,
+                event.time
+            )
+            is ChatUiEvent.AcceptAppointment -> handleAcceptAppointment(
+                event.messageId,
+                event.zoneName,
+                event.date,
+                event.time
+            )
+            is ChatUiEvent.RejectAppointment -> handleRejectAppointment(
+                event.messageId,
+                event.zoneName,
+                event.date,
+                event.time
+            )
             is ChatUiEvent.DismissError -> setState { copy(errorMessage = null) }
         }
     }
@@ -297,6 +317,163 @@ class ChatViewModel @Inject constructor(
         }
         sendEffect(ChatUiEffect.ScrollToBottom)
         socketManager.emitEvent("message_read", message.id)
+    }
+
+    private fun handleSendAppointmentProposal(
+        proposalId: String,
+        zoneId: String,
+        zoneName: String,
+        zoneAddress: String,
+        date: String,
+        time: String
+    ) {
+        val state = currentState
+        val propId = if (state.proposalId.isNotBlank()) state.proposalId else proposalId
+        val content = AppointmentMessageHelper.format(
+            zoneId = zoneId,
+            zoneName = zoneName,
+            zoneAddress = zoneAddress,
+            date = date,
+            time = time,
+            status = "PENDIENTE"
+        )
+
+        val message = ChatMessageItem(
+            id = "msg_${System.currentTimeMillis()}",
+            proposalId = propId,
+            senderId = state.currentUserId,
+            senderName = "Yo",
+            content = content,
+            timestampEpochMs = System.currentTimeMillis(),
+            isDelivered = true,
+            isRead = false,
+            isFromMe = true
+        )
+
+        setState {
+            copy(messages = messages + message)
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            chatRepository?.sendMessage(
+                proposalId = propId,
+                senderEmail = state.currentUserId,
+                receiverEmail = state.otherUserId,
+                content = content
+            )
+        }
+
+        socketManager.emitEvent("send_message", content)
+        sendEffect(ChatUiEffect.ScrollToBottom)
+        sendEffect(ChatUiEffect.ShowToast("Propuesta de cita enviada a $zoneName"))
+    }
+
+    private fun handleAcceptAppointment(
+        messageId: String,
+        zoneName: String,
+        date: String,
+        time: String
+    ) {
+        val state = currentState
+        val msg = state.messages.find { it.id == messageId }
+        val cardData = msg?.let { AppointmentMessageHelper.parse(it.content) }
+        val resolvedDate = date.ifBlank { cardData?.date.orEmpty().ifBlank { "Hoy" } }
+        val updatedContent = AppointmentMessageHelper.format(
+            zoneId = cardData?.zoneId.orEmpty(),
+            zoneName = zoneName,
+            zoneAddress = cardData?.zoneAddress.orEmpty(),
+            date = resolvedDate,
+            time = time,
+            status = "ACEPTADA"
+        )
+
+        // 1. Desactivar interacción de la tarjeta (modo solo lectura para ambos)
+        setState {
+            copy(
+                messages = messages.map {
+                    if (it.id == messageId) it.copy(content = updatedContent) else it
+                }
+            )
+        }
+
+        val announcementText = "✅ Cita aceptada en $zoneName el $resolvedDate a las $time."
+        val noticeMessage = ChatMessageItem(
+            id = "msg_${System.currentTimeMillis()}",
+            proposalId = state.proposalId,
+            senderId = state.currentUserId,
+            senderName = "Yo",
+            content = announcementText,
+            timestampEpochMs = System.currentTimeMillis(),
+            isDelivered = true,
+            isRead = false,
+            isFromMe = true
+        )
+
+        setState {
+            copy(messages = messages + noticeMessage)
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            chatRepository?.updateMessageContent(messageId, updatedContent)
+            chatRepository?.sendMessage(
+                proposalId = state.proposalId,
+                senderEmail = state.currentUserId,
+                receiverEmail = state.otherUserId,
+                content = announcementText
+            )
+            // 2. Cambiar el estado del trueque a EN_ENTREGA (visible fuera del chat)
+            chatRepository?.updateTradeStatus(state.proposalId, "EN_ENTREGA")
+        }
+
+        socketManager.emitEvent("send_message", announcementText)
+        sendEffect(ChatUiEffect.ScrollToBottom)
+        sendEffect(ChatUiEffect.ShowToast("¡Cita confirmada! Estado actualizado a EN ENTREGA."))
+    }
+
+    private fun handleRejectAppointment(
+        messageId: String,
+        zoneName: String,
+        date: String,
+        time: String
+    ) {
+        val state = currentState
+
+        // 1. Eliminar la tarjeta del chat
+        setState {
+            copy(messages = messages.filter { it.id != messageId })
+        }
+
+        // 2. Dar aviso de rechazo en el chat
+        val announcementText = "❌ La propuesta de cita en $zoneName para el $date a las $time fue rechazada."
+        val noticeMessage = ChatMessageItem(
+            id = "msg_${System.currentTimeMillis()}",
+            proposalId = state.proposalId,
+            senderId = state.currentUserId,
+            senderName = "Yo",
+            content = announcementText,
+            timestampEpochMs = System.currentTimeMillis(),
+            isDelivered = true,
+            isRead = false,
+            isFromMe = true
+        )
+
+        setState {
+            copy(messages = messages + noticeMessage)
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            chatRepository?.deleteMessage(messageId)
+            chatRepository?.sendMessage(
+                proposalId = state.proposalId,
+                senderEmail = state.currentUserId,
+                receiverEmail = state.otherUserId,
+                content = announcementText
+            )
+        }
+
+        socketManager.emitEvent("send_message", announcementText)
+        sendEffect(ChatUiEffect.ScrollToBottom)
+        sendEffect(ChatUiEffect.ShowToast("Propuesta de cita rechazada."))
     }
 
     override fun onCleared() {

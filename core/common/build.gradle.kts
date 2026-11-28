@@ -36,7 +36,6 @@ dependencies {
     // Coroutines & Lifecycle
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.kotlinx.coroutines.test)
 
     // Hilt DI
     implementation(libs.hilt.android)

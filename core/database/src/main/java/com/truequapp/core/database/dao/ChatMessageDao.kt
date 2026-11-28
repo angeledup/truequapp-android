@@ -42,5 +42,17 @@ interface ChatMessageDao {
      */
     @Query("SELECT COUNT(*) FROM chat_mensajes WHERE trueque_id = :truequeId AND receptor_correo = :userEmail AND esta_leido = 0")
     fun countUnreadMessages(truequeId: String, userEmail: String): Flow<Int>
+
+    /**
+     * Elimina un mensaje específico por su ID.
+     */
+    @Query("DELETE FROM chat_mensajes WHERE id = :messageId")
+    suspend fun deleteMessage(messageId: String)
+
+    /**
+     * Actualiza el contenido de un mensaje específico.
+     */
+    @Query("UPDATE chat_mensajes SET contenido = :newContent WHERE id = :messageId")
+    suspend fun updateMessageContent(messageId: String, newContent: String)
 }
 

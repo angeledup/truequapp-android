@@ -59,6 +59,17 @@ class FakeChatMessageDaoForTest : ChatMessageDao {
     override fun countUnreadMessages(truequeId: String, userEmail: String): Flow<Int> {
         return flowOf(messages.count { it.truequeId == truequeId && it.receptorCorreo == userEmail && !it.estaLeido })
     }
+
+    override suspend fun deleteMessage(messageId: String) {
+        messages.removeAll { it.id == messageId }
+    }
+
+    override suspend fun updateMessageContent(messageId: String, newContent: String) {
+        val idx = messages.indexOfFirst { it.id == messageId }
+        if (idx != -1) {
+            messages[idx] = messages[idx].copy(contenido = newContent)
+        }
+    }
 }
 
 class FakeTruequeDaoForChatTest : TruequeDao {
@@ -218,6 +229,59 @@ class ChatListViewModelTest {
         val effect = viewModel.uiEffect.first()
         assertTrue(effect is ChatListUiEffect.NavigateToChat)
         assertEquals("trueque_real_01", (effect as ChatListUiEffect.NavigateToChat).proposalId)
+    }
+
+    @Test
+    @DisplayName("Todos los 11 estados de trueque son reconocidos y cargados en la lista de conversaciones")
+    fun allElevenTradeStatuses_areLoadedInConversations() = runTest(testDispatcher) {
+        advanceUntilIdle()
+
+        val allStatuses = listOf(
+            "EN_ENTREGA",
+            "RESERVADO",
+            "PENDIENTE",
+            "CONTRAOFERTADA",
+            "COMPLETADO",
+            "CANCELADO",
+            "RECHAZADO",
+            "EXPIRADO",
+            "EN_DISPUTA",
+            "CONFLICTO_NO_DISPONIBLE",
+            "ENVIANDO"
+        )
+
+        truequeDao.trueques.clear()
+        allStatuses.forEachIndexed { index, status ->
+            val tr = TruequeEntity(
+                id = "trueque_$index",
+                usuarioACorreo = "current@truequapp.com",
+                ofertaAId = "of_a_$index",
+                usuarioBCorreo = "counterpart_$index@truequapp.com",
+                ofertaBId = "of_b_$index",
+                estado = status,
+                estaActiva = status in listOf("PENDIENTE", "CONTRAOFERTADA", "RESERVADO", "EN_ENTREGA")
+            )
+            truequeDao.trueques.add(
+                TruequeConOfertas(
+                    trueque = tr,
+                    ofertaA = null,
+                    ofertaB = OfertaItemEntity(
+                        id = "of_b_$index",
+                        usuarioCorreo = "counterpart_$index@truequapp.com",
+                        articulosIds = "Item $index",
+                        truequeCoins = 0.0
+                    )
+                )
+            )
+        }
+
+        viewModel.onEvent(ChatListUiEvent.Refresh)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(11, state.conversations.size)
+        val loadedStatuses = state.conversations.map { it.tradeStatus }.toSet()
+        assertEquals(allStatuses.toSet(), loadedStatuses)
     }
 }
 

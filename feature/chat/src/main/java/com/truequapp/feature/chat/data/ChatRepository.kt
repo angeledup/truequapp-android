@@ -291,13 +291,58 @@ class ChatRepository @Inject constructor(
         return truequeDao.getTruequeById(proposalId)
     }
 
+    suspend fun updateTradeStatus(proposalId: String, newStatus: String) = withContext(Dispatchers.IO) {
+        truequeDao.updateEstado(proposalId, newStatus, true)
+        try {
+            val cloudUrl = "https://truequapp-pi.vercel.app/api/trueques/$proposalId/status"
+            val url = java.net.URL(cloudUrl)
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 3000
+            conn.readTimeout = 4000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+            val json = org.json.JSONObject().apply {
+                put("estado", newStatus)
+                put("status", newStatus)
+            }
+            conn.outputStream.use { os ->
+                os.write(json.toString().toByteArray(Charsets.UTF_8))
+            }
+            conn.responseCode
+            conn.disconnect()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun deleteMessage(messageId: String) = withContext(Dispatchers.IO) {
+        chatMessageDao.deleteMessage(messageId)
+    }
+
+    suspend fun updateMessageContent(messageId: String, newContent: String) = withContext(Dispatchers.IO) {
+        chatMessageDao.updateMessageContent(messageId, newContent)
+    }
+
     /**
      * Consulta todas las conversaciones de trueques en las que participa el usuario para el menú principal de Chats.
      */
     fun getConversations(currentUserEmail: String): Flow<List<ChatConversationSummary>> {
         return truequeDao.getHistorialTruequesPorUsuario(currentUserEmail).map { trueques ->
             trueques
-                .filter { it.trueque.estado in listOf("RESERVADO", "EN_ENTREGA", "COMPLETADO", "PENDIENTE", "CONTRAOFERTADA") }
+                .filter {
+                    it.trueque.estado in listOf(
+                        "EN_ENTREGA",
+                        "RESERVADO",
+                        "PENDIENTE",
+                        "CONTRAOFERTADA",
+                        "COMPLETADO",
+                        "CANCELADO",
+                        "RECHAZADO",
+                        "EXPIRADO",
+                        "EN_DISPUTA",
+                        "CONFLICTO_NO_DISPONIBLE",
+                        "ENVIANDO"
+                    )
+                }
                 .map { truequeConOfertas ->
                 val trueque = truequeConOfertas.trueque
                 val otherEmail = if (trueque.usuarioACorreo == currentUserEmail) {

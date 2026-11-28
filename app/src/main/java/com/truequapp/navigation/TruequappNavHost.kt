@@ -94,7 +94,6 @@ fun TruequappNavHost(
         Screen.Catalog.route,
         Screen.Trades.route,
         Screen.Messages.route,
-        Screen.SafeZones.route,
         Screen.Profile.route
     )
     val shouldShowBottomBar = currentRoute in topLevelRoutes
@@ -115,7 +114,6 @@ fun TruequappNavHost(
                         Triple(Screen.Catalog, Icons.Default.Home, "Catálogo"),
                         Triple(Screen.Trades, Icons.Default.SwapHoriz, "Trueques"),
                         Triple(Screen.Messages, Icons.AutoMirrored.Filled.Chat, "Mensajes"),
-                        Triple(Screen.SafeZones, Icons.Default.Place, "Zonas"),
                         Triple(Screen.Profile, Icons.Default.AccountCircle, "Perfil")
                     )
 
@@ -365,26 +363,60 @@ fun TruequappNavHost(
                     onEvent = chatViewModel::onEvent,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToSafeZone = {
-                        navController.navigate(Screen.SafeZones.route)
+                        navController.navigate(Screen.SafeZones.createRoute(proposalId))
                     }
                 )
             }
 
             // Puntos Seguros Geoespaciales (CU019 / Punto Seguro CETIS 79)
-            composable(Screen.SafeZones.route) {
+            composable(
+                route = Screen.SafeZones.route,
+                arguments = listOf(
+                    navArgument("proposalId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { backStackEntry ->
+                val proposalId = backStackEntry.arguments?.getString("proposalId").orEmpty()
                 val safeZoneViewModel: SafeZoneViewModel = hiltViewModel()
                 val safeZoneState by safeZoneViewModel.uiState.collectAsStateWithLifecycle()
 
+                val chatBackStackEntry = androidx.compose.runtime.remember(backStackEntry) {
+                    try {
+                        if (proposalId.isNotBlank()) navController.getBackStackEntry(Screen.Chat.createRoute(proposalId)) else null
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                val chatViewModel: ChatViewModel = if (chatBackStackEntry != null) {
+                    hiltViewModel(chatBackStackEntry)
+                } else {
+                    hiltViewModel()
+                }
+
                 SafeZoneSelectionScreen(
-                    tradeId = "prop_seed_v2c_01",
-                    currentUserId = "usr_chocolatt",
-                    counterpartUserId = "usr_vergara",
+                    tradeId = proposalId.ifBlank { "prop_seed_v2c_01" },
+                    currentUserId = chatViewModel.uiState.value.currentUserId,
+                    counterpartUserId = chatViewModel.uiState.value.otherUserId,
                     state = safeZoneState,
                     effectFlow = safeZoneViewModel.uiEffect,
                     onEvent = safeZoneViewModel::onEvent,
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToQr = { tradeId ->
                         navController.navigate(Screen.QrExchange.createRoute(tradeId))
+                    },
+                    onSendAppointment = { zone, date, time ->
+                        chatViewModel.onEvent(
+                            com.truequapp.feature.chat.mvi.ChatUiEvent.SendAppointmentProposal(
+                                proposalId = proposalId,
+                                zoneId = zone.id,
+                                zoneName = zone.name,
+                                zoneAddress = zone.addressDescription,
+                                date = date,
+                                time = time
+                            )
+                        )
                     }
                 )
             }
